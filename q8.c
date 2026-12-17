@@ -38,12 +38,15 @@ struct pipeline {
     int count;
 };
 
+/* Write a whole string with write(): printf is not allowed */
 static void write_str(int fd, const char *msg)
 {
     if (write(fd, msg, strnlen(msg, MSG_SIZE)) == -1) {
+        /* Nothing to do if the terminal is gone */
     }
 }
 
+/* Read one line byte by byte; returns 0 on Ctrl+D (end of file) */
 static ssize_t read_line(char *line, size_t size)
 {
     size_t len = 0;
@@ -66,6 +69,7 @@ static ssize_t read_line(char *line, size_t size)
     return (ssize_t)len;
 }
 
+/* Difference between two timespec values, in milliseconds */
 static long elapsed_ms(const struct timespec *start, const struct timespec *end)
 {
     return (end->tv_sec - start->tv_sec) * MS_PER_S
@@ -77,6 +81,7 @@ static int same_token(const char *token, const char *reference)
     return strncmp(token, reference, CMD_SIZE) == 0;
 }
 
+/* Split the line on blanks (strtok_r modifies the line) */
 static int tokenize(char *line, char *tokens[], int max_tokens)
 {
     int count = 0;
@@ -98,6 +103,7 @@ static int syntax_error(const char *reason)
     return -1;
 }
 
+/* '|' starts a new command; '<' and '>' take the next token as file name */
 static int parse_pipeline(char *tokens[], int token_count, struct pipeline *pipeline)
 {
     memset(pipeline, 0, sizeof(*pipeline));
@@ -137,6 +143,7 @@ static int parse_pipeline(char *tokens[], int token_count, struct pipeline *pipe
     return 0;
 }
 
+/* Child only: make target_fd point to the file */
 static void redirect_to_file(const char *path, int flags, int target_fd)
 {
     int fd = open(path, flags, OUTPUT_FILE_MODE);
@@ -149,6 +156,7 @@ static void redirect_to_file(const char *path, int flags, int target_fd)
     close(fd);
 }
 
+/* Runs in the child: apply the redirections, then exec */
 static void exec_command(const struct command *cmd)
 {
     if (cmd->input_file != NULL) {
@@ -162,6 +170,7 @@ static void exec_command(const struct command *cmd)
     _exit(EXIT_CMD_NOT_FOUND);
 }
 
+/* Start every command, stdout of each one piped to stdin of the next */
 static int launch_pipeline(const struct pipeline *pipeline, pid_t pids[])
 {
     int previous_read_end = NO_FD;
@@ -184,6 +193,7 @@ static int launch_pipeline(const struct pipeline *pipeline, pid_t pids[])
             }
             break;
         }
+        /* Child: becomes the command; the parent goes on below */
         if (pid == 0) {
             if (previous_read_end != NO_FD) {
                 dup2(previous_read_end, STDIN_FILENO);
@@ -201,6 +211,7 @@ static int launch_pipeline(const struct pipeline *pipeline, pid_t pids[])
         if (previous_read_end != NO_FD) {
             close(previous_read_end);
         }
+        /* Keep the read end for the next command; an unclosed write end blocks the reader */
         previous_read_end = has_next ? pipe_fds[0] : NO_FD;
         if (has_next) {
             close(pipe_fds[1]);
@@ -212,11 +223,13 @@ static int launch_pipeline(const struct pipeline *pipeline, pid_t pids[])
     return launched;
 }
 
+/* Wait for every process; the prompt shows the status of the last one */
 static int run_pipeline(const struct pipeline *pipeline, int *status, long *duration_ms)
 {
     pid_t pids[MAX_CMDS];
     struct timespec start, end;
 
+    /* Monotonic clock: not affected by changes of the system time */
     clock_gettime(CLOCK_MONOTONIC, &start);
     int launched = launch_pipeline(pipeline, pids);
     if (launched == 0) {
@@ -237,6 +250,7 @@ static int run_pipeline(const struct pipeline *pipeline, int *status, long *dura
     return 1;
 }
 
+/* Prompt shows the exit code or the signal of the last command */
 static void build_prompt(char *prompt, size_t size, int has_status, int status,
                          long duration_ms)
 {
@@ -269,6 +283,7 @@ int main(void)
         write_str(STDOUT_FILENO, prompt);
         ssize_t n = read_line(line, sizeof(line));
 
+        /* read_line returns 0 on Ctrl+D */
         if (n == 0) {
             write_str(STDOUT_FILENO, "\n" BYE_MSG);
             break;

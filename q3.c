@@ -12,12 +12,15 @@
 #define EXIT_CMD    "exit"
 #define BYE_MSG     "Bye bye...\n"
 
+/* Write a whole string with write(): printf is not allowed */
 static void write_str(int fd, const char *msg)
 {
     if (write(fd, msg, strnlen(msg, MSG_SIZE)) == -1) {
+        /* Nothing to do if the terminal is gone */
     }
 }
 
+/* Read one line byte by byte; returns 0 on Ctrl+D (end of file) */
 static ssize_t read_line(char *line, size_t size)
 {
     size_t len = 0;
@@ -48,6 +51,7 @@ static void execute_simple_command(const char *cmd)
         perror("fork");
         return;
     }
+    /* Child: becomes the command; the parent goes on below */
     if (pid == 0) {
         execlp(cmd, cmd, (char *)NULL);
         perror(cmd);
@@ -58,6 +62,7 @@ static void execute_simple_command(const char *cmd)
     }
 }
 
+/* sizeof counts the final '\0', so "exitx" is not accepted */
 static int is_exit_command(const char *line)
 {
     return strncmp(line, EXIT_CMD, sizeof(EXIT_CMD)) == 0;
@@ -72,6 +77,7 @@ int main(void)
         write_str(STDOUT_FILENO, PROMPT);
         ssize_t n = read_line(line, sizeof(line));
 
+        /* read_line returns 0 on Ctrl+D */
         if (n == 0) {
             write_str(STDOUT_FILENO, "\n" BYE_MSG);
             break;

@@ -18,12 +18,15 @@
 #define EXIT_CMD    "exit"
 #define BYE_MSG     "Bye bye...\n"
 
+/* Write a whole string with write(): printf is not allowed */
 static void write_str(int fd, const char *msg)
 {
     if (write(fd, msg, strnlen(msg, MSG_SIZE)) == -1) {
+        /* Nothing to do if the terminal is gone */
     }
 }
 
+/* Read one line byte by byte; returns 0 on Ctrl+D (end of file) */
 static ssize_t read_line(char *line, size_t size)
 {
     size_t len = 0;
@@ -46,12 +49,14 @@ static ssize_t read_line(char *line, size_t size)
     return (ssize_t)len;
 }
 
+/* Difference between two timespec values, in milliseconds */
 static long elapsed_ms(const struct timespec *start, const struct timespec *end)
 {
     return (end->tv_sec - start->tv_sec) * MS_PER_S
          + (end->tv_nsec - start->tv_nsec) / NS_PER_MS;
 }
 
+/* Split the line on blanks; argv must end with NULL for execvp */
 static int parse_arguments(char *line, char *argv[], int max_args)
 {
     int argc = 0;
@@ -70,6 +75,7 @@ static int execute_command(char *const argv[], int *status, long *duration_ms)
 {
     struct timespec start, end;
 
+    /* Monotonic clock: not affected by changes of the system time */
     clock_gettime(CLOCK_MONOTONIC, &start);
     pid_t pid = fork();
 
@@ -77,6 +83,7 @@ static int execute_command(char *const argv[], int *status, long *duration_ms)
         perror("fork");
         return 0;
     }
+    /* Child: becomes the command; the parent goes on below */
     if (pid == 0) {
         execvp(argv[0], argv);
         perror(argv[0]);
@@ -91,6 +98,7 @@ static int execute_command(char *const argv[], int *status, long *duration_ms)
     return 1;
 }
 
+/* Prompt shows the exit code or the signal of the last command */
 static void build_prompt(char *prompt, size_t size, int has_status, int status,
                          long duration_ms)
 {
@@ -107,6 +115,7 @@ static void build_prompt(char *prompt, size_t size, int has_status, int status,
     }
 }
 
+/* sizeof counts the final '\0', so "exitx" is not accepted */
 static int is_exit_command(const char *name)
 {
     return strncmp(name, EXIT_CMD, sizeof(EXIT_CMD)) == 0;
@@ -127,6 +136,7 @@ int main(void)
         write_str(STDOUT_FILENO, prompt);
         ssize_t n = read_line(line, sizeof(line));
 
+        /* read_line returns 0 on Ctrl+D */
         if (n == 0) {
             write_str(STDOUT_FILENO, "\n" BYE_MSG);
             break;

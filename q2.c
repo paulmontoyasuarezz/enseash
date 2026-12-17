@@ -10,12 +10,15 @@
 #define WELCOME_MSG "Bienvenue dans le Shell ENSEA.\nPour quitter, tapez 'exit'.\n"
 #define PROMPT      "enseash % "
 
+/* Write a whole string with write(): printf is not allowed */
 static void write_str(int fd, const char *msg)
 {
     if (write(fd, msg, strnlen(msg, MSG_SIZE)) == -1) {
+        /* Nothing to do if the terminal is gone */
     }
 }
 
+/* Read one line byte by byte; returns 0 on Ctrl+D (end of file) */
 static ssize_t read_line(char *line, size_t size)
 {
     size_t len = 0;
@@ -46,6 +49,7 @@ static void execute_simple_command(const char *cmd)
         perror("fork");
         return;
     }
+    /* Child: becomes the command; the parent goes on below */
     if (pid == 0) {
         execlp(cmd, cmd, (char *)NULL);
         perror(cmd);
