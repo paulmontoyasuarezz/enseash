@@ -1,8 +1,4 @@
-/*
- * enseash - Question 5
- * The prompt also shows the execution time measured with clock_gettime.
- */
-#include <stdio.h>      /* perror and snprintf only, never printf */
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/wait.h>
@@ -12,7 +8,7 @@
 #define CMD_SIZE           1024
 #define PROMPT_SIZE        64
 #define MSG_SIZE           256
-#define EXIT_CMD_NOT_FOUND 127   /* same convention as bash */
+#define EXIT_CMD_NOT_FOUND 127
 #define MS_PER_S           1000L
 #define NS_PER_MS          1000000L
 #define WELCOME_MSG "Bienvenue dans le Shell ENSEA.\nPour quitter, tapez 'exit'.\n"
@@ -20,20 +16,12 @@
 #define EXIT_CMD    "exit"
 #define BYE_MSG     "Bye bye...\n"
 
-/* Write a null-terminated string to the given file descriptor */
 static void write_str(int fd, const char *msg)
 {
     if (write(fd, msg, strnlen(msg, MSG_SIZE)) == -1) {
-        /* Nothing sensible can be done if the terminal is gone */
     }
 }
 
-/*
- * Read one line from stdin, byte by byte so that it also works when
- * several lines arrive at once (pipe, here-document).
- * The trailing newline is removed.
- * Returns the number of bytes consumed, 0 on end of file, -1 on error.
- */
 static ssize_t read_line(char *line, size_t size)
 {
     size_t len = 0;
@@ -53,21 +41,15 @@ static ssize_t read_line(char *line, size_t size)
     if (n == -1) {
         return -1;
     }
-    return (ssize_t)len;   /* 0 when Ctrl+D is pressed on an empty line */
+    return (ssize_t)len;
 }
 
-/* Elapsed time between two instants, in milliseconds */
 static long elapsed_ms(const struct timespec *start, const struct timespec *end)
 {
     return (end->tv_sec - start->tv_sec) * MS_PER_S
          + (end->tv_nsec - start->tv_nsec) / NS_PER_MS;
 }
 
-/*
- * Fork, run the command in the child and wait for it in the parent.
- * Returns 1 and fills *status and *duration_ms when the command was run,
- * 0 otherwise.
- */
 static int execute_simple_command(const char *cmd, int *status, long *duration_ms)
 {
     struct timespec start, end;
@@ -81,7 +63,7 @@ static int execute_simple_command(const char *cmd, int *status, long *duration_m
     }
     if (pid == 0) {
         execlp(cmd, cmd, (char *)NULL);
-        perror(cmd);                    /* only reached if exec failed */
+        perror(cmd);
         _exit(EXIT_CMD_NOT_FOUND);
     }
     if (waitpid(pid, status, 0) == -1) {
@@ -93,7 +75,6 @@ static int execute_simple_command(const char *cmd, int *status, long *duration_m
     return 1;
 }
 
-/* Build the prompt: plain before the first command, then with status and duration */
 static void build_prompt(char *prompt, size_t size, int has_status, int status,
                          long duration_ms)
 {
@@ -110,7 +91,6 @@ static void build_prompt(char *prompt, size_t size, int has_status, int status,
     }
 }
 
-/* Return 1 if the line is exactly the "exit" command */
 static int is_exit_command(const char *line)
 {
     return strncmp(line, EXIT_CMD, sizeof(EXIT_CMD)) == 0;
@@ -130,7 +110,7 @@ int main(void)
         write_str(STDOUT_FILENO, prompt);
         ssize_t n = read_line(line, sizeof(line));
 
-        if (n == 0) {                   /* Ctrl+D */
+        if (n == 0) {
             write_str(STDOUT_FILENO, "\n" BYE_MSG);
             break;
         }
@@ -139,7 +119,7 @@ int main(void)
             break;
         }
         if (line[0] == '\0') {
-            continue;                   /* empty line: just show the prompt again */
+            continue;
         }
         if (is_exit_command(line)) {
             write_str(STDOUT_FILENO, BYE_MSG);

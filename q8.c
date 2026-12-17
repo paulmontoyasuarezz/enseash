@@ -1,9 +1,5 @@
-/*
- * enseash - Question 8
- * Pipes: "cmd1 | cmd2 | ..." on top of arguments and '<' / '>' redirections.
- */
 #include <fcntl.h>
-#include <stdio.h>      /* perror and snprintf only, never printf */
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/wait.h>
@@ -15,14 +11,14 @@
 #define MSG_SIZE           256
 #define MAX_TOKENS         128
 #define MAX_ARGS           64
-#define MAX_CMDS           16      /* commands in one pipeline */
+#define MAX_CMDS           16
 #define TOKEN_DELIMITERS   " \t"
 #define PIPE_TOKEN         "|"
 #define INPUT_TOKEN        "<"
 #define OUTPUT_TOKEN       ">"
-#define OUTPUT_FILE_MODE   0644    /* rw-r--r-- for files created by '>' */
+#define OUTPUT_FILE_MODE   0644
 #define NO_FD              (-1)
-#define EXIT_CMD_NOT_FOUND 127     /* same convention as bash */
+#define EXIT_CMD_NOT_FOUND 127
 #define MS_PER_S           1000L
 #define NS_PER_MS          1000000L
 #define WELCOME_MSG "Bienvenue dans le Shell ENSEA.\nPour quitter, tapez 'exit'.\n"
@@ -30,34 +26,24 @@
 #define EXIT_CMD    "exit"
 #define BYE_MSG     "Bye bye...\n"
 
-/* One command of a pipeline, with its own optional redirections */
 struct command {
-    char *argv[MAX_ARGS];   /* NULL-terminated, ready for execvp */
+    char *argv[MAX_ARGS];
     int argc;
-    char *input_file;       /* NULL when there is no '<' */
-    char *output_file;      /* NULL when there is no '>' */
+    char *input_file;
+    char *output_file;
 };
 
-/* Commands separated by '|' */
 struct pipeline {
     struct command cmds[MAX_CMDS];
     int count;
 };
 
-/* Write a null-terminated string to the given file descriptor */
 static void write_str(int fd, const char *msg)
 {
     if (write(fd, msg, strnlen(msg, MSG_SIZE)) == -1) {
-        /* Nothing sensible can be done if the terminal is gone */
     }
 }
 
-/*
- * Read one line from stdin, byte by byte so that it also works when
- * several lines arrive at once (pipe, here-document).
- * The trailing newline is removed.
- * Returns the number of bytes consumed, 0 on end of file, -1 on error.
- */
 static ssize_t read_line(char *line, size_t size)
 {
     size_t len = 0;
@@ -77,23 +63,20 @@ static ssize_t read_line(char *line, size_t size)
     if (n == -1) {
         return -1;
     }
-    return (ssize_t)len;   /* 0 when Ctrl+D is pressed on an empty line */
+    return (ssize_t)len;
 }
 
-/* Elapsed time between two instants, in milliseconds */
 static long elapsed_ms(const struct timespec *start, const struct timespec *end)
 {
     return (end->tv_sec - start->tv_sec) * MS_PER_S
          + (end->tv_nsec - start->tv_nsec) / NS_PER_MS;
 }
 
-/* String equality for null-terminated tokens */
 static int same_token(const char *token, const char *reference)
 {
     return strncmp(token, reference, CMD_SIZE) == 0;
 }
 
-/* Split the line into tokens separated by blanks (modifies the line) */
 static int tokenize(char *line, char *tokens[], int max_tokens)
 {
     int count = 0;
@@ -107,7 +90,6 @@ static int tokenize(char *line, char *tokens[], int max_tokens)
     return count;
 }
 
-/* Print a syntax error and return -1 so callers can "return syntax_error(...)" */
 static int syntax_error(const char *reason)
 {
     write_str(STDERR_FILENO, "enseash: syntax error: ");
@@ -116,14 +98,9 @@ static int syntax_error(const char *reason)
     return -1;
 }
 
-/*
- * Build the pipeline from the tokens: '|' starts a new command,
- * '<' and '>' take the next token as file name.
- * Returns 0 on success, -1 on syntax error.
- */
 static int parse_pipeline(char *tokens[], int token_count, struct pipeline *pipeline)
 {
-    memset(pipeline, 0, sizeof(*pipeline));   /* also NULL-terminates every argv */
+    memset(pipeline, 0, sizeof(*pipeline));
     pipeline->count = 1;
     struct command *cmd = &pipeline->cmds[0];
 
@@ -160,7 +137,6 @@ static int parse_pipeline(char *tokens[], int token_count, struct pipeline *pipe
     return 0;
 }
 
-/* Replace target_fd by the given file (child side). Exits the child on failure. */
 static void redirect_to_file(const char *path, int flags, int target_fd)
 {
     int fd = open(path, flags, OUTPUT_FILE_MODE);
@@ -173,7 +149,6 @@ static void redirect_to_file(const char *path, int flags, int target_fd)
     close(fd);
 }
 
-/* Child side: apply '<' / '>' then replace the process image. Never returns. */
 static void exec_command(const struct command *cmd)
 {
     if (cmd->input_file != NULL) {
@@ -183,15 +158,10 @@ static void exec_command(const struct command *cmd)
         redirect_to_file(cmd->output_file, O_WRONLY | O_CREAT | O_TRUNC, STDOUT_FILENO);
     }
     execvp(cmd->argv[0], cmd->argv);
-    perror(cmd->argv[0]);               /* only reached if exec failed */
+    perror(cmd->argv[0]);
     _exit(EXIT_CMD_NOT_FOUND);
 }
 
-/*
- * Start every command of the pipeline, stdout of each one connected to
- * stdin of the next one. Explicit '<' / '>' win over the pipe.
- * Stores the pids and returns how many processes were started.
- */
 static int launch_pipeline(const struct pipeline *pipeline, pid_t pids[])
 {
     int previous_read_end = NO_FD;
@@ -228,13 +198,12 @@ static int launch_pipeline(const struct pipeline *pipeline, pid_t pids[])
         }
         pids[launched++] = pid;
 
-        /* Parent: keep only the read end the next command needs */
         if (previous_read_end != NO_FD) {
             close(previous_read_end);
         }
         previous_read_end = has_next ? pipe_fds[0] : NO_FD;
         if (has_next) {
-            close(pipe_fds[1]);         /* otherwise the reader never gets EOF */
+            close(pipe_fds[1]);
         }
     }
     if (previous_read_end != NO_FD) {
@@ -243,11 +212,6 @@ static int launch_pipeline(const struct pipeline *pipeline, pid_t pids[])
     return launched;
 }
 
-/*
- * Run the pipeline and wait for all its processes.
- * The status shown is the one of the last command, like in bash.
- * Returns 1 when something was run, 0 otherwise.
- */
 static int run_pipeline(const struct pipeline *pipeline, int *status, long *duration_ms)
 {
     pid_t pids[MAX_CMDS];
@@ -273,7 +237,6 @@ static int run_pipeline(const struct pipeline *pipeline, int *status, long *dura
     return 1;
 }
 
-/* Build the prompt: plain before the first command, then with status and duration */
 static void build_prompt(char *prompt, size_t size, int has_status, int status,
                          long duration_ms)
 {
@@ -306,7 +269,7 @@ int main(void)
         write_str(STDOUT_FILENO, prompt);
         ssize_t n = read_line(line, sizeof(line));
 
-        if (n == 0) {                   /* Ctrl+D */
+        if (n == 0) {
             write_str(STDOUT_FILENO, "\n" BYE_MSG);
             break;
         }
@@ -316,7 +279,7 @@ int main(void)
         }
         int token_count = tokenize(line, tokens, MAX_TOKENS);
         if (token_count == 0) {
-            continue;                   /* empty line: just show the prompt again */
+            continue;
         }
         if (same_token(tokens[0], EXIT_CMD)) {
             write_str(STDOUT_FILENO, BYE_MSG);

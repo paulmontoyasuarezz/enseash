@@ -1,9 +1,5 @@
-/*
- * enseash - Question 7
- * Redirections of stdin and stdout with '<' and '>'.
- */
 #include <fcntl.h>
-#include <stdio.h>      /* perror and snprintf only, never printf */
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/wait.h>
@@ -18,8 +14,8 @@
 #define TOKEN_DELIMITERS   " \t"
 #define INPUT_TOKEN        "<"
 #define OUTPUT_TOKEN       ">"
-#define OUTPUT_FILE_MODE   0644    /* rw-r--r-- for files created by '>' */
-#define EXIT_CMD_NOT_FOUND 127     /* same convention as bash */
+#define OUTPUT_FILE_MODE   0644
+#define EXIT_CMD_NOT_FOUND 127
 #define MS_PER_S           1000L
 #define NS_PER_MS          1000000L
 #define WELCOME_MSG "Bienvenue dans le Shell ENSEA.\nPour quitter, tapez 'exit'.\n"
@@ -27,28 +23,19 @@
 #define EXIT_CMD    "exit"
 #define BYE_MSG     "Bye bye...\n"
 
-/* A command with its optional redirections */
 struct command {
-    char *argv[MAX_ARGS];   /* NULL-terminated, ready for execvp */
+    char *argv[MAX_ARGS];
     int argc;
-    char *input_file;       /* NULL when there is no '<' */
-    char *output_file;      /* NULL when there is no '>' */
+    char *input_file;
+    char *output_file;
 };
 
-/* Write a null-terminated string to the given file descriptor */
 static void write_str(int fd, const char *msg)
 {
     if (write(fd, msg, strnlen(msg, MSG_SIZE)) == -1) {
-        /* Nothing sensible can be done if the terminal is gone */
     }
 }
 
-/*
- * Read one line from stdin, byte by byte so that it also works when
- * several lines arrive at once (pipe, here-document).
- * The trailing newline is removed.
- * Returns the number of bytes consumed, 0 on end of file, -1 on error.
- */
 static ssize_t read_line(char *line, size_t size)
 {
     size_t len = 0;
@@ -68,23 +55,20 @@ static ssize_t read_line(char *line, size_t size)
     if (n == -1) {
         return -1;
     }
-    return (ssize_t)len;   /* 0 when Ctrl+D is pressed on an empty line */
+    return (ssize_t)len;
 }
 
-/* Elapsed time between two instants, in milliseconds */
 static long elapsed_ms(const struct timespec *start, const struct timespec *end)
 {
     return (end->tv_sec - start->tv_sec) * MS_PER_S
          + (end->tv_nsec - start->tv_nsec) / NS_PER_MS;
 }
 
-/* String equality for null-terminated tokens */
 static int same_token(const char *token, const char *reference)
 {
     return strncmp(token, reference, CMD_SIZE) == 0;
 }
 
-/* Split the line into tokens separated by blanks (modifies the line) */
 static int tokenize(char *line, char *tokens[], int max_tokens)
 {
     int count = 0;
@@ -98,7 +82,6 @@ static int tokenize(char *line, char *tokens[], int max_tokens)
     return count;
 }
 
-/* Print a syntax error and return -1 so callers can "return syntax_error(...)" */
 static int syntax_error(const char *reason)
 {
     write_str(STDERR_FILENO, "enseash: syntax error: ");
@@ -107,14 +90,9 @@ static int syntax_error(const char *reason)
     return -1;
 }
 
-/*
- * Build the command from the tokens: '<' and '>' take the next token
- * as file name, every other token is an argument.
- * Returns 0 on success, -1 on syntax error.
- */
 static int parse_command(char *tokens[], int token_count, struct command *cmd)
 {
-    memset(cmd, 0, sizeof(*cmd));       /* also NULL-terminates argv */
+    memset(cmd, 0, sizeof(*cmd));
 
     for (int i = 0; i < token_count; i++) {
         char *token = tokens[i];
@@ -141,7 +119,6 @@ static int parse_command(char *tokens[], int token_count, struct command *cmd)
     return 0;
 }
 
-/* Replace target_fd by the given file (child side). Exits the child on failure. */
 static void redirect_to_file(const char *path, int flags, int target_fd)
 {
     int fd = open(path, flags, OUTPUT_FILE_MODE);
@@ -154,7 +131,6 @@ static void redirect_to_file(const char *path, int flags, int target_fd)
     close(fd);
 }
 
-/* Child side: apply '<' / '>' then replace the process image. Never returns. */
 static void exec_command(const struct command *cmd)
 {
     if (cmd->input_file != NULL) {
@@ -164,15 +140,10 @@ static void exec_command(const struct command *cmd)
         redirect_to_file(cmd->output_file, O_WRONLY | O_CREAT | O_TRUNC, STDOUT_FILENO);
     }
     execvp(cmd->argv[0], cmd->argv);
-    perror(cmd->argv[0]);               /* only reached if exec failed */
+    perror(cmd->argv[0]);
     _exit(EXIT_CMD_NOT_FOUND);
 }
 
-/*
- * Fork, run the command in the child and wait for it in the parent.
- * Returns 1 and fills *status and *duration_ms when the command was run,
- * 0 otherwise.
- */
 static int run_command(const struct command *cmd, int *status, long *duration_ms)
 {
     struct timespec start, end;
@@ -196,7 +167,6 @@ static int run_command(const struct command *cmd, int *status, long *duration_ms
     return 1;
 }
 
-/* Build the prompt: plain before the first command, then with status and duration */
 static void build_prompt(char *prompt, size_t size, int has_status, int status,
                          long duration_ms)
 {
@@ -229,7 +199,7 @@ int main(void)
         write_str(STDOUT_FILENO, prompt);
         ssize_t n = read_line(line, sizeof(line));
 
-        if (n == 0) {                   /* Ctrl+D */
+        if (n == 0) {
             write_str(STDOUT_FILENO, "\n" BYE_MSG);
             break;
         }
@@ -239,7 +209,7 @@ int main(void)
         }
         int token_count = tokenize(line, tokens, MAX_TOKENS);
         if (token_count == 0) {
-            continue;                   /* empty line: just show the prompt again */
+            continue;
         }
         if (same_token(tokens[0], EXIT_CMD)) {
             write_str(STDOUT_FILENO, BYE_MSG);
